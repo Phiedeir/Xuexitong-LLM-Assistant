@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通AI学习助手
 // @namespace    https://github.com/Phiedeir/Xuexitong-LLM-Assistant
-// @version      2.5.0
+// @version      2.5.1
 // @author       Phiedeir（基于 March-OwO 的 1.2.9 维护）
 // @description  学习通AI答题助手：全题型 AI 作答、任务点自动跳转、视频文档全自动。支持任意 OpenAI 兼容端点，自动适配推理模型（gpt-5/6 系、o 系），内置免 F12 诊断面板。
 // @homepageURL  https://github.com/Phiedeir/Xuexitong-LLM-Assistant
@@ -78,7 +78,7 @@
     } catch (e) {}
   })();
 
-  const CX_BUILD = "2.5.0-20261205a";
+  const CX_BUILD = "2.5.1-20261205b";
 
   var __defProp = Object.defineProperty;
   var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
@@ -749,6 +749,13 @@
               return out({ ok: false, kind: "fatal", status: 200, code: "API_ERROR", detail: msg });
             }
             const pc = pickContent(j);
+            // finish_reason=length 表示输出被 max_tokens 截断：重试
+            // 避免把残缺答案（尤其判断/填空）交给填题
+            const finReason = (j && j.choices && j.choices[0] && (j.choices[0].finish_reason || j.choices[0].finishReason)) || "";
+            if (finReason === "length") {
+              return out({ ok: false, kind: "retry", status: 200, code: "MAX_TOKENS_TRUNCATED",
+                detail: "输出被 max_tokens 截断（finish_reason=length），已重试" });
+            }
             if (!pc.text) {
               if (pc.source === "reasoning-only") {
                 // 先试着从思维链里把结论抠出来——gpt-6.1 这类模型常见「结论有了、content 被截成空」

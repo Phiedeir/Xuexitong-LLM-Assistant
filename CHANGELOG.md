@@ -26,6 +26,11 @@
 
 ---
 
+## [2.5.1] - 2026-12-05
+
+- 补 finish_reason=length 截断检测：max_tokens 截断时重试，避免残缺答案交给填题
+- build: `2.5.1-20261205b`
+
 ## [2.5.0] - 2026-12-05
 
 - 安全加固：移除 _unsafeWindow._askStore 泄露 + safeUrl 校验 + anonymous + CJK 白名单 + rel；判断题锚定匹配修复误判 + 填空 trim
