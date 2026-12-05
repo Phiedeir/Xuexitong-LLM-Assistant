@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通AI学习助手
 // @namespace    https://github.com/Phiedeir/Xuexitong-LLM-Assistant
-// @version      2.6.0
+// @version      2.6.1
 // @author       Phiedeir（基于 March-OwO 的 1.2.9 维护）
 // @description  学习通AI答题助手：全题型 AI 作答、任务点自动跳转、视频文档全自动。支持任意 OpenAI 兼容端点，自动适配推理模型（gpt-5/6 系、o 系），内置免 F12 诊断面板。
 // @homepageURL  https://github.com/Phiedeir/Xuexitong-LLM-Assistant
@@ -78,7 +78,7 @@
     } catch (e) {}
   })();
 
-  const CX_BUILD = "2.6.0-20261205c";
+  const CX_BUILD = "2.6.1-20261205d";
 
   var __defProp = Object.defineProperty;
   var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
@@ -1068,6 +1068,17 @@
     ".cx-input:hover{background:var(--md-surface-3)}",
     ".cx-input:focus{border-bottom:2px solid var(--md-primary);background:var(--md-surface-3)}",
 
+    /* 获取模型后列出的可点选模型（不依赖原生 datalist 下拉渲染） */
+    ".cx-model-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;max-height:140px;",
+    "overflow-y:auto;padding:2px}",
+    ".cx-model-chip{padding:5px 11px;border-radius:14px;border:1px solid var(--md-outline-variant);",
+    "background:var(--md-surface-2);color:var(--md-on-surface);cursor:pointer;",
+    "font:400 12px/1.2 var(--md-mono);transition:background .15s var(--md-ease),border-color .15s var(--md-ease)}",
+    ".cx-model-chip:hover{background:var(--md-primary-container);border-color:var(--md-primary);color:var(--md-on-primary-container)}",
+    ".cx-model-chip.is-current{border-color:var(--md-primary);background:var(--md-primary-container);",
+    "color:var(--md-on-primary-container);font-weight:600}",
+    ".cx-model-empty{font:400 11.5px/1.6 var(--md-font);color:var(--md-on-surface-variant);margin-top:6px}",
+
     ".cx-switch{display:inline-flex;align-items:center;gap:10px;cursor:pointer}",
     ".cx-switch input{position:absolute;opacity:0;width:0;height:0}",
     ".cx-switch .track{position:relative;width:48px;height:28px;flex:0 0 48px;border-radius:14px;",
@@ -1550,6 +1561,12 @@
               inp.value = (cfg[f.k] == null) ? "" : String(cfg[f.k]);
               if (f.datalist) { inp.setAttribute("list", f.datalist); }
               fd.appendChild(inp);
+              // 模型列表容器：获取模型后在此显示可点选项（datalist 只是加分项，不保证各内核都渲染下拉）
+              if (f.datalist) {
+                const chips = el("div", "cx-model-chips");
+                chips.dataset.chipsFor = f.k;
+                fd.appendChild(chips);
+              }
             }
             if (f.desc) fd.appendChild(el("div", "cx-field-desc", f.desc));
             box.appendChild(fd);
@@ -1558,42 +1575,79 @@
         });
 
         // ── 获取模型 / 测试链接 ──
+        // 读面板里「当前填写的值」，而不是已保存的 config：
+        // 用户常常先填 Key/地址就点按钮，此时还没保存，读 config 会拿到旧值 → 请求必然失败。
+        const formVal = (k) => {
+          const n = p.querySelector('[data-k="' + k + '"]');
+          return n ? String(n.value == null ? "" : n.value).trim() : "";
+        };
+
+        // 模型列表落到两个地方：datalist（原生下拉）+ chips（可见可点，兜底各内核渲染差异）
+        const renderModels = (ids) => {
+          const dl = p.querySelector("#cx-model-list") || doc.getElementById("cx-model-list");
+          if (dl) {
+            dl.textContent = "";
+            ids.forEach((id) => { const o = doc.createElement("option"); o.value = id; dl.appendChild(o); });
+          }
+          const chips = p.querySelector('[data-chips-for="aiModel"]');
+          if (!chips) return;
+          chips.textContent = "";
+          if (!ids.length) {
+            chips.appendChild(el("div", "cx-model-empty", "该服务商没有返回可用模型（部分中转站不提供 /models）"));
+            return;
+          }
+          const cur = formVal("aiModel");
+          ids.forEach((id) => {
+            const c = el("span", "cx-model-chip" + (id === cur ? " is-current" : ""), id);
+            c.title = "点击选用 " + id;
+            c.onclick = () => {
+              const inp = p.querySelector('[data-k="aiModel"]');
+              if (inp) { inp.value = id; inp.focus(); }
+              chips.querySelectorAll(".cx-model-chip").forEach((x) => x.classList.toggle("is-current", x === c));
+              toast("已选用 " + id + "（记得点保存）");
+            };
+            chips.appendChild(c);
+          });
+        };
+
         const fetchModels = () => {
-          const cfg = getConfig();
-          const key = String(cfg.thtoken || "").trim();
+          const key = formVal("thtoken");
           if (!key) { toast("API Key 为空，先填 Key", true); return; }
-          const apiUrl = normalizeApiUrl(cfg.aiApiUrl);
+          const apiUrl = normalizeApiUrl(formVal("aiApiUrl"));
           const target = safeUrl(apiUrl.replace(/\/chat\/completions$/, "") + "/models");
           if (!target) { toast("API 地址不是 https（本机回环可用 http）", true); return; }
           toast("正在拉取模型列表…");
+          push("info", "[获取模型] GET " + target);
           _GM_xmlhttpRequest({
             method: "GET", url: target,
             headers: { Authorization: "Bearer " + key },
             timeout: 15000,
             anonymous: true,
             onload: (res) => {
-              if (res.status !== 200) { toast("获取模型失败 HTTP " + res.status, true); return; }
-              let j;
-              try { j = JSON.parse(res.responseText); } catch (e) { toast("返回不是 JSON", true); return; }
-              const ids = (j.data || j.models || []).map((m) => m.id || m.name).filter(Boolean);
-              const dl = doc.getElementById("cx-model-list");
-              if (dl) {
-                dl.textContent = "";
-                ids.forEach((id) => { const o = doc.createElement("option"); o.value = id; dl.appendChild(o); });
+              if (res.status !== 200) {
+                const body = String(res.responseText || "").slice(0, 200);
+                push("error", "[获取模型] HTTP " + res.status + " " + body);
+                toast("获取模型失败 HTTP " + res.status + "（部分中转站不提供 /models）", true);
+                return;
               }
-              toast("已获取 " + ids.length + " 个模型");
+              let j;
+              try { j = JSON.parse(res.responseText); } catch (e) { push("error", "[获取模型] 返回不是 JSON：" + String(res.responseText || "").slice(0, 200)); toast("返回不是 JSON", true); return; }
+              const arr = Array.isArray(j.data) ? j.data : Array.isArray(j.models) ? j.models : Array.isArray(j) ? j : [];
+              const ids = arr.map((m) => (typeof m === "string" ? m : (m && (m.id || m.name || m.model)) || "")).filter(Boolean);
+              renderModels(ids);
+              push(ids.length ? "success" : "warn", "[获取模型] 拿到 " + ids.length + " 个模型" + (ids.length ? "：" + ids.slice(0, 12).join(", ") : "（服务商未返回）"));
+              toast(ids.length ? "已获取 " + ids.length + " 个模型，点下面任一模型即可选用" : "该服务商未返回模型列表");
             },
-            onerror: () => toast("网络错误，未取到模型", true),
-            ontimeout: () => toast("超时，未取到模型", true),
+            onerror: () => { push("error", "[获取模型] 网络层错误"); toast("网络错误，未取到模型", true); },
+            ontimeout: () => { push("error", "[获取模型] 超时 15s"); toast("超时，未取到模型", true); },
           });
         };
 
         const testConnection = () => {
-          const cfg = getConfig();
-          const key = String(cfg.thtoken || "").trim();
-          const model = String(cfg.aiModel || "deepseek-chat").trim();
+          const key = formVal("thtoken");
+          const model = formVal("aiModel") || "deepseek-chat";
           if (!key) { toast("API Key 为空", true); return; }
-          const apiUrl = normalizeApiUrl(cfg.aiApiUrl);
+          const apiUrl = normalizeApiUrl(formVal("aiApiUrl"));
           const target = safeUrl(apiUrl);
           if (!target) { toast("API 地址不是 https（本机回环可用 http）", true); return; }
           toast("正在测试 " + model + "…");
