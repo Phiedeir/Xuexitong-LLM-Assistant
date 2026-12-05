@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通AI学习助手
 // @namespace    https://github.com/Phiedeir/Xuexitong-LLM-Assistant
-// @version      2.5.1
+// @version      2.6.0
 // @author       Phiedeir（基于 March-OwO 的 1.2.9 维护）
 // @description  学习通AI答题助手：全题型 AI 作答、任务点自动跳转、视频文档全自动。支持任意 OpenAI 兼容端点，自动适配推理模型（gpt-5/6 系、o 系），内置免 F12 诊断面板。
 // @homepageURL  https://github.com/Phiedeir/Xuexitong-LLM-Assistant
@@ -78,7 +78,7 @@
     } catch (e) {}
   })();
 
-  const CX_BUILD = "2.5.1-20261205b";
+  const CX_BUILD = "2.6.0-20261205c";
 
   var __defProp = Object.defineProperty;
   var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
@@ -561,29 +561,33 @@
       console.log("[AI答题] 第", (_unsafeWindow._aiQIdx || 0) + 1, "题 | 类型:", type, "| 端点:", apiUrl, "| 模型:", model, "| KeyLen:", apiKey.length, "| 推理模型:", isReasoningModel(model));
 
       let sysPrompt = "", userPrompt = q;
+      // 提示词：融合上游（角色设定 / 排除法 / 否定词与限定条件 / 不许放弃）
+      // 与本 fork 的结构化输出（「答案：X. 原文」双重确认，防选项错位）
+      const ROLE = "你是严谨的多学科考试答题专家，熟悉各学科标准表述与主流结论。";
+      const NO_GIVEUP = "即使不确定也必须给出最可能的答案，禁止输出「无法确定」「不确定」或留空。";
       switch (type) {
         case 0:
-          sysPrompt = "答题助手。只输出一行，格式固定：答案：<字母>. <该选项完整原文>。禁止输出任何分析、解释、步骤或多余文字。";
+          sysPrompt = ROLE + "请通读题干与全部选项，特别留意否定词（不、不属于、不正确、除了）、限定条件、数字与单位，逐一排除不符合题意的选项，选出唯一最正确答案；若多个选项看似合理，取与题干限定最吻合、表述最完整的一个。先在内部完成推理，最终只输出一行：答案：<字母>. <该选项完整原文>。不要解释、不要推理过程、不要引号或序号。" + NO_GIVEUP;
           userPrompt = optionsText ? `题目：${q}\n${optionsText}\n\n只输出一行：答案：<字母>. <选项原文>` : q;
           break;
         case 1:
-          sysPrompt = "答题助手。只输出一行，格式固定：答案：<字母组合>。禁止输出任何分析、解释或多余文字。";
+          sysPrompt = ROLE + "请通读题干与全部选项，特别留意否定词（不、不属于、不正确、除了）、限定条件与并列关系，选出所有符合题意的正确选项（可能有一项或多项）。先在内部完成推理，最终只输出一行：答案：<字母组合>，按字母顺序连写（如 ABD），不要包含任何错误选项的字母，不要解释。" + NO_GIVEUP;
           userPrompt = optionsText ? `题目：${q}\n${optionsText}\n\n只输出一行：答案：<字母组合，如 ABD>` : q;
           break;
         case 2:
-          sysPrompt = "答题助手。填出空白处答案，多个空用 # 分隔，只输出答案。";
-          userPrompt = q;
+          sysPrompt = ROLE + "请按题干中空格出现的先后顺序，为每个空给出简洁答案，使用学科标准术语或教材原文表述，保持原文的大小写、数字、上下标、符号与单位（如 mol/L、E=mc²、CO₂）原样不变，不要扩写或改写。只有一个空时只输出该答案；有多个空时按顺序用 # 分隔（如 答案一#答案二），答案内容中不得再出现 #。不要输出「第1空」等编号或解释。" + NO_GIVEUP;
+          userPrompt = q + "\n\n请按空格顺序输出填空答案，多个空用 # 分隔。";
           break;
         case 3:
-          sysPrompt = "请判断题干陈述是否成立，注意绝对化表述（一定、都、必须、只能）、否定词与限定条件，只要有一处与教材表述不符即判为错误。先在内部完成推理，最终只输出两个字：「正确」或「错误」，不得输出其他任何字符（包括 True/False、对/错）。";
+          sysPrompt = ROLE + "请判断题干陈述是否成立，注意绝对化表述（一定、都、必须、只能）、否定词与限定条件，只要有一处与教材表述不符即判为错误。先在内部完成推理，最终只输出两个字：「正确」或「错误」，不得输出其他任何字符（包括 True/False、对/错）。" + NO_GIVEUP;
           userPrompt = q + "\n\n请判断该说法是否正确，只回答「正确」或「错误」。";
           break;
         case 4: case 5: case 6: case 7:
-          sysPrompt = "学习通答题助手。简洁回答，200字内，纯文本，不用Markdown。";
-          userPrompt = q;
+          sysPrompt = ROLE + "请先明确题目考查的核心概念或结论，再给出必要的关键依据或步骤，语言精炼、术语规范准确，控制在200字以内；需要分条时以「1. 2. 3.」开头。输出为纯文本，保留必要的中文标点和符号，禁止使用 Markdown 标记（**加粗**、# 标题、- 列表、* 斜体、`代码`），不要输出与题目无关的说明。" + NO_GIVEUP;
+          userPrompt = q + "\n\n请简要作答（200字以内，纯文本，不要任何格式标记）。";
           break;
         default:
-          sysPrompt = "学习通答题助手。只输出答案，不要解释。";
+          sysPrompt = ROLE + "请简洁准确地作答，保留答案中的必要符号与标点。" + NO_GIVEUP;
       }
 
       if (!q) return { form: "AI", answer: "", num: "", usenum: "", errorCode: "EMPTY_Q", error: "题目文本为空，未发起请求" };
@@ -1490,7 +1494,7 @@
         { title: "接口", items: [
           { k: "thtoken", label: "API Key", type: "input", desc: "保存在本地，不会上传" },
           { k: "aiApiUrl", label: "API 地址", type: "input", desc: "留空 = DeepSeek；只填域名或只到 /v1 会自动补全 /v1/chat/completions" },
-          { k: "aiModel", label: "模型名称", type: "input", desc: "必须是服务商文档里的准确 ID，留空默认 deepseek-chat" }
+          { k: "aiModel", label: "模型名称", type: "input", desc: "必须是服务商文档里的准确 ID，留空默认 deepseek-chat。点「获取模型」可列出可用模型", datalist: "cx-model-list" }
         ] },
         { title: "章节", items: [
           { k: "autoAnswer", label: "自动答题", type: "switch" },
@@ -1544,6 +1548,7 @@
               inp.type = (f.type === "number") ? "number" : "text";
               if (f.type === "number") inp.step = "0.1";
               inp.value = (cfg[f.k] == null) ? "" : String(cfg[f.k]);
+              if (f.datalist) { inp.setAttribute("list", f.datalist); }
               fd.appendChild(inp);
             }
             if (f.desc) fd.appendChild(el("div", "cx-field-desc", f.desc));
@@ -1552,7 +1557,70 @@
           p.appendChild(box);
         });
 
+        // ── 获取模型 / 测试链接 ──
+        const fetchModels = () => {
+          const cfg = getConfig();
+          const key = String(cfg.thtoken || "").trim();
+          if (!key) { toast("API Key 为空，先填 Key", true); return; }
+          const apiUrl = normalizeApiUrl(cfg.aiApiUrl);
+          const target = safeUrl(apiUrl.replace(/\/chat\/completions$/, "") + "/models");
+          if (!target) { toast("API 地址不是 https（本机回环可用 http）", true); return; }
+          toast("正在拉取模型列表…");
+          _GM_xmlhttpRequest({
+            method: "GET", url: target,
+            headers: { Authorization: "Bearer " + key },
+            timeout: 15000,
+            anonymous: true,
+            onload: (res) => {
+              if (res.status !== 200) { toast("获取模型失败 HTTP " + res.status, true); return; }
+              let j;
+              try { j = JSON.parse(res.responseText); } catch (e) { toast("返回不是 JSON", true); return; }
+              const ids = (j.data || j.models || []).map((m) => m.id || m.name).filter(Boolean);
+              const dl = doc.getElementById("cx-model-list");
+              if (dl) {
+                dl.textContent = "";
+                ids.forEach((id) => { const o = doc.createElement("option"); o.value = id; dl.appendChild(o); });
+              }
+              toast("已获取 " + ids.length + " 个模型");
+            },
+            onerror: () => toast("网络错误，未取到模型", true),
+            ontimeout: () => toast("超时，未取到模型", true),
+          });
+        };
+
+        const testConnection = () => {
+          const cfg = getConfig();
+          const key = String(cfg.thtoken || "").trim();
+          const model = String(cfg.aiModel || "deepseek-chat").trim();
+          if (!key) { toast("API Key 为空", true); return; }
+          const apiUrl = normalizeApiUrl(cfg.aiApiUrl);
+          const target = safeUrl(apiUrl);
+          if (!target) { toast("API 地址不是 https（本机回环可用 http）", true); return; }
+          toast("正在测试 " + model + "…");
+          _GM_xmlhttpRequest({
+            method: "POST", url: target,
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+            data: JSON.stringify({ model, messages: [{ role: "user", content: "ping" }], max_tokens: 8, stream: false }),
+            timeout: 20000,
+            anonymous: true,
+            onload: (res) => {
+              if (res.status === 200) { toast("✓ 连接正常（" + model + "）"); return; }
+              let d = "";
+              try { const j = JSON.parse(res.responseText); d = (j.error && (j.error.message || j.error.msg)) || ""; } catch (e) {}
+              toast("✗ HTTP " + res.status + (d ? "：" + String(d).slice(0, 40) : ""), true);
+            },
+            onerror: () => toast("网络错误", true),
+            ontimeout: () => toast("超时", true),
+          });
+        };
+
         const row = el("div", "cx-actions");
+        const fetchBtn = el("button", "cx-btn ghost", "获取模型");
+        fetchBtn.type = "button";
+        fetchBtn.onclick = fetchModels;
+        const testBtn = el("button", "cx-btn ghost", "测试链接");
+        testBtn.type = "button";
+        testBtn.onclick = testConnection;
         const saveBtn = el("button", "cx-btn", "保存");
         saveBtn.type = "button";
         const reloadBtn = el("button", "cx-btn ghost", "重新载入");
@@ -1590,10 +1658,15 @@
           panes.cfg.textContent = "";
           renderCfg();
         };
+        row.appendChild(fetchBtn);
+        row.appendChild(testBtn);
         row.appendChild(saveBtn);
         row.appendChild(reloadBtn);
         p.appendChild(row);
-        p.appendChild(el("div", "cx-hint", "所有字段都在这里，原脚本的配置弹窗已隐藏。"));
+        const dl = doc.createElement("datalist");
+        dl.id = "cx-model-list";
+        p.appendChild(dl);
+        p.appendChild(el("div", "cx-hint", "所有字段都在这里。点「获取模型」列出可用模型，点「测试链接」验证 Key/地址/模型。"));
       };
 
       // ══ 工具 ══

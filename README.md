@@ -4,7 +4,7 @@
 > 纯 AI 作答，不依赖第三方题库；覆盖视频、文档、章节测验、作业、考试的全流程。
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-2.5.1-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.6.0-blue.svg)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/platform-Tampermonkey-FF8000.svg)](https://www.tampermonkey.net/)
 [![Upstream](https://img.shields.io/badge/upstream-March--OwO-lightgrey.svg)](https://github.com/March-OwO/Xuexitong-LLM-Assistant)
 [![Powered by DeepSeek](https://img.shields.io/badge/AI%20powered%20by-DeepSeek-4D6BFE.svg)](https://www.deepseek.com)
@@ -149,6 +149,10 @@ https://raw.githubusercontent.com/Phiedeir/Xuexitong-LLM-Assistant/main/chaoxing
 ### 界面
 
 **全部功能收在一个自绘面板里**，不再依赖 Element Plus 的 `el-dialog`。
+
+**配置页新增「获取模型」「测试链接」**：在「配置 → 接口」区点「获取模型」，脚本会 GET `/models`
+把可用模型填进「模型名称」输入框的下拉列表；点「测试链接」用当前 Key/地址/模型发一次最小请求，
+验证是否连通。
 
 原脚本把「运行框」和「配置」做成两个独立弹窗，由 Vue 组件的 `dialogVisible` / `dialogV` 控制，
 位置和层级都不受控，而且 `dialogVisible` 初始就是 `true` —— 一进页面就弹窗。2.3.0 起改为：
